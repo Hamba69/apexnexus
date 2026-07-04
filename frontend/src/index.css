@@ -1,115 +1,217 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ─────────────────────────────────────────────────────────────
+   APEX NEXUS — Institutional Design Tokens
+   Deep teal-green primary · vibrant teal accent · off-white base
+   ───────────────────────────────────────────────────────────── */
+
+@layer base {
+  :root {
+    --nexus-bg:         #FAFAF9;
+    --nexus-surface:    #FFFFFF;
+    --nexus-border:     #E6E4E0;
+    --nexus-border-strong: #D6D2CC;
+    --nexus-text:       #1C1F22;
+    --nexus-text-muted: #6B6E73;
+    --nexus-text-soft:  #8E9196;
+
+    --nexus-primary:    #08786E;
+    --nexus-primary-hover: #05655C;
+    --nexus-primary-soft: #E6F4F2;
+    --nexus-accent:     #08FFAA;
+    --nexus-accent-soft: #E1FFF3;
+
+    --nexus-status-completed: #08786E;
+    --nexus-status-ontrack:   #2563EB;
+    --nexus-status-atrisk:    #C86A00;
+    --nexus-status-delayed:   #B42318;
+
+    --nexus-radius: 8px;
+    --nexus-shadow: 0 1px 2px rgba(28,31,34,0.04), 0 1px 3px rgba(28,31,34,0.03);
+    --nexus-shadow-lg: 0 4px 20px rgba(28,31,34,0.06), 0 2px 4px rgba(28,31,34,0.03);
+
+    /* shadcn tokens mapped to our palette (kept for component compatibility) */
+    --background: 60 9% 98%;
+    --foreground: 210 8% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 8% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 8% 12%;
+    --primary: 174 87% 25%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 60 9% 96%;
+    --secondary-foreground: 210 8% 12%;
+    --muted: 60 6% 95%;
+    --muted-foreground: 215 6% 45%;
+    --accent: 165 100% 51%;
+    --accent-foreground: 210 8% 12%;
+    --destructive: 4 79% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 12% 89%;
+    --input: 40 12% 89%;
+    --ring: 174 87% 25%;
+    --radius: 0.5rem;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+}
+
 body {
-    margin: 0;
-    font-family:
-        -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen",
-        "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue",
-        sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  font-family: 'Sora', ui-sans-serif, system-ui, sans-serif;
+  background: var(--nexus-bg);
+  color: var(--nexus-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02","cv03","cv04","cv11";
+  letter-spacing: -0.005em;
 }
 
-code {
-    font-family:
-        source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+.mono {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0;
 }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D6D2CC; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #B4B0A9; }
+
+/* ── Reusable nexus classes ── */
+.nx-card {
+  background: var(--nexus-surface);
+  border: 1px solid var(--nexus-border);
+  border-radius: var(--nexus-radius);
+  box-shadow: var(--nexus-shadow);
+}
+
+.nx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.nx-chip-completed { background: #E6F4F2; color: #08786E; border-color: #B5DED9; }
+.nx-chip-ontrack   { background: #EFF4FF; color: #1E4CD1; border-color: #C8D6F5; }
+.nx-chip-atrisk    { background: #FFF3E1; color: #8A4B00; border-color: #F5D8A8; }
+.nx-chip-delayed   { background: #FDEBE9; color: #8F1A12; border-color: #F5C1BC; }
+
+.nx-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.nx-dot-completed { background: var(--nexus-status-completed); }
+.nx-dot-ontrack   { background: var(--nexus-status-ontrack); }
+.nx-dot-atrisk    { background: var(--nexus-status-atrisk); }
+.nx-dot-delayed   { background: var(--nexus-status-delayed); }
+
+.nx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: var(--nexus-radius);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+              color 0.15s ease, transform 0.05s ease;
+  user-select: none;
+}
+.nx-btn:active { transform: translateY(1px); }
+
+.nx-btn-primary { background: var(--nexus-primary); color: #fff; }
+.nx-btn-primary:hover { background: var(--nexus-primary-hover); }
+
+.nx-btn-ghost { background: transparent; color: var(--nexus-text);
+                border-color: var(--nexus-border-strong); }
+.nx-btn-ghost:hover { background: #F1EFEB; }
+
+.nx-btn-accent {
+  background: var(--nexus-accent);
+  color: #063F39;
+  font-weight: 600;
+}
+.nx-btn-accent:hover { background: #00E699; }
+
+.nx-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--nexus-border-strong);
+  border-radius: var(--nexus-radius);
+  background: var(--nexus-surface);
+  color: var(--nexus-text);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  font-family: inherit;
+}
+.nx-input:focus {
+  border-color: var(--nexus-primary);
+  box-shadow: 0 0 0 3px rgba(8, 120, 110, 0.10);
+}
+
+.nx-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nexus-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+}
+
+/* Section headings */
+.nx-eyebrow {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--nexus-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+/* Marker pulse on the map */
+@keyframes nx-pulse {
+  0%   { transform: scale(1);   opacity: 0.9; }
+  70%  { transform: scale(2.6); opacity: 0;   }
+  100% { transform: scale(2.6); opacity: 0;   }
+}
+.nx-marker-pulse {
+  transform-origin: center;
+  animation: nx-pulse 2.4s ease-out infinite;
+}
+
+/* Slide-in panel */
+@keyframes nx-slide-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+.nx-slide-in { animation: nx-slide-in 0.25s ease-out; }
+
+@keyframes nx-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+.nx-fade-in { animation: nx-fade-in 0.3s ease-out; }
+
+/* Selection */
+::selection { background: var(--nexus-accent); color: #063F39; }
 
 @layer base {
-    :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 3.9%;
-        --card: 0 0% 100%;
-        --card-foreground: 0 0% 3.9%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 3.9%;
-        --primary: 0 0% 9%;
-        --primary-foreground: 0 0% 98%;
-        --secondary: 0 0% 96.1%;
-        --secondary-foreground: 0 0% 9%;
-        --muted: 0 0% 96.1%;
-        --muted-foreground: 0 0% 45.1%;
-        --accent: 0 0% 96.1%;
-        --accent-foreground: 0 0% 9%;
-        --destructive: 0 84.2% 60.2%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 89.8%;
-        --input: 0 0% 89.8%;
-        --ring: 0 0% 3.9%;
-        --chart-1: 12 76% 61%;
-        --chart-2: 173 58% 39%;
-        --chart-3: 197 37% 24%;
-        --chart-4: 43 74% 66%;
-        --chart-5: 27 87% 67%;
-        --radius: 0.5rem;
-    }
-    .dark {
-        --background: 0 0% 3.9%;
-        --foreground: 0 0% 98%;
-        --card: 0 0% 3.9%;
-        --card-foreground: 0 0% 98%;
-        --popover: 0 0% 3.9%;
-        --popover-foreground: 0 0% 98%;
-        --primary: 0 0% 98%;
-        --primary-foreground: 0 0% 9%;
-        --secondary: 0 0% 14.9%;
-        --secondary-foreground: 0 0% 98%;
-        --muted: 0 0% 14.9%;
-        --muted-foreground: 0 0% 63.9%;
-        --accent: 0 0% 14.9%;
-        --accent-foreground: 0 0% 98%;
-        --destructive: 0 62.8% 30.6%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 14.9%;
-        --input: 0 0% 14.9%;
-        --ring: 0 0% 83.1%;
-        --chart-1: 220 70% 50%;
-        --chart-2: 160 60% 45%;
-        --chart-3: 30 80% 55%;
-        --chart-4: 280 65% 60%;
-        --chart-5: 340 75% 55%;
-    }
-}
-
-@layer base {
-    * {
-        @apply border-border;
-    }
-    body {
-        @apply bg-background text-foreground;
-    }
-}
-
-@layer base {
-    [data-debug-wrapper="true"] {
-        display: contents !important;
-    }
-
-    [data-debug-wrapper="true"] > * {
-        margin-left: inherit;
-        margin-right: inherit;
-        margin-top: inherit;
-        margin-bottom: inherit;
-        padding-left: inherit;
-        padding-right: inherit;
-        padding-top: inherit;
-        padding-bottom: inherit;
-        column-gap: inherit;
-        row-gap: inherit;
-        gap: inherit;
-        border-left-width: inherit;
-        border-right-width: inherit;
-        border-top-width: inherit;
-        border-bottom-width: inherit;
-        border-left-style: inherit;
-        border-right-style: inherit;
-        border-top-style: inherit;
-        border-bottom-style: inherit;
-        border-left-color: inherit;
-        border-right-color: inherit;
-        border-top-color: inherit;
-        border-bottom-color: inherit;
-    }
+  * { border-color: hsl(var(--border)); }
 }

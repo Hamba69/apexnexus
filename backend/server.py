@@ -1,89 +1,227 @@
-from fastapi import FastAPI, APIRouter
+"""APEX NEXUS demo backend — serves seeded Uganda directive data."""
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
 from datetime import datetime, timezone
+from collections import defaultdict
+from typing import Optional
 
+from seed_data import DIRECTIVES, REGIONS
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
+app = FastAPI(title="APEX NEXUS API", version="1.0.0")
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("apex-nexus")
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ── Helpers ────────────────────────────────────────────────────────────────
+def _filter_directives(ministry: Optional[str], status: Optional[str],
+                       region: Optional[str], q: Optional[str]):
+    items = DIRECTIVES
+    if ministry and ministry != "all":
+        items = [d for d in items if d["ministry"] == ministry]
+    if status and status != "all":
+        items = [d for d in items if d["status"] == status]
+    if region and region != "all":
+        items = [d for d in items if d["region"] == region]
+    if q:
+        needle = q.lower().strip()
+        items = [
+            d for d in items
+            if needle in d["title"].lower()
+            or needle in d["ministry"].lower()
+            or needle in d["narrative"].lower()
+            or needle in d["id"].lower()
+        ]
+    return items
 
-# Add your routes to the router instead of directly to app
+
+# ── Routes ─────────────────────────────────────────────────────────────────
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"service": "APEX NEXUS", "status": "operational",
+            "directives": len(DIRECTIVES), "regions": len(REGIONS)}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/directives")
+async def list_directives(ministry: Optional[str] = None,
+                          status: Optional[str] = None,
+                          region: Optional[str] = None,
+                          q: Optional[str] = None):
+    return _filter_directives(ministry, status, region, q)
 
-# Include the router in the main app
+
+@api_router.get("/directives/{directive_id}")
+async def get_directive(directive_id: str):
+    for d in DIRECTIVES:
+        if d["id"] == directive_id:
+            return d
+    raise HTTPException(status_code=404, detail="Directive not found")
+
+
+@api_router.get("/regions")
+async def list_regions():
+    counts = defaultdict(int)
+    for d in DIRECTIVES:
+        counts[d["region"]] += 1
+    return [{**r, "directive_count": counts.get(r["name"], 0)} for r in REGIONS]
+
+
+@api_router.get("/ministries")
+async def list_ministries():
+    """Distinct ministries with directive counts."""
+    counts = defaultdict(int)
+    for d in DIRECTIVES:
+        counts[d["ministry"]] += 1
+    return [{"name": m, "directive_count": c}
+            for m, c in sorted(counts.items(), key=lambda x: -x[1])]
+
+
+@api_router.get("/analytics/by-ministry")
+async def analytics_by_ministry():
+    """Average completion% and directive count grouped by ministry."""
+    buckets = defaultdict(list)
+    for d in DIRECTIVES:
+        buckets[d["ministry"]].append(d["completion"])
+    result = []
+    for ministry, comps in buckets.items():
+        result.append({
+            "ministry": ministry,
+            "avg_completion": round(sum(comps) / len(comps), 1),
+            "directive_count": len(comps),
+        })
+    return sorted(result, key=lambda x: -x["avg_completion"])
+
+
+@api_router.get("/analytics/by-status")
+async def analytics_by_status():
+    counts = defaultdict(int)
+    for d in DIRECTIVES:
+        counts[d["status"]] += 1
+    order = ["Completed", "On Track", "At Risk", "Delayed"]
+    return [{"status": s, "count": counts.get(s, 0)} for s in order]
+
+
+@api_router.post("/briefing")
+async def generate_briefing(payload: dict):
+    """Generate a templated presidential briefing memo based on current state."""
+    role = payload.get("role", "presidential")
+    ministry = payload.get("ministry")
+
+    if role == "ministry" and ministry:
+        items = [d for d in DIRECTIVES if d["ministry"] == ministry]
+        scope_label = ministry
+    else:
+        items = list(DIRECTIVES)
+        scope_label = "All Presidential Directives (NDP III)"
+
+    if not items:
+        return {"memo": "No directives in scope.", "generated_at":
+                datetime.now(timezone.utc).isoformat()}
+
+    total = len(items)
+    completed = [d for d in items if d["status"] == "Completed"]
+    on_track = [d for d in items if d["status"] == "On Track"]
+    at_risk = [d for d in items if d["status"] == "At Risk"]
+    delayed = [d for d in items if d["status"] == "Delayed"]
+    avg_completion = round(sum(d["completion"] for d in items) / total, 1)
+    top_performer = max(items, key=lambda d: d["completion"])
+    laggard = min(items, key=lambda d: d["completion"])
+    critical = sorted(delayed, key=lambda d: d["completion"])[:3]
+
+    today = datetime.now(timezone.utc).strftime("%d %B %Y")
+
+    lines = []
+    lines.append(f"**MEMORANDUM**")
+    lines.append(f"")
+    lines.append(f"**To:**        H.E. The President of the Republic of Uganda")
+    lines.append(f"**From:**      APEX NEXUS Oversight Secretariat")
+    lines.append(f"**Date:**      {today}")
+    lines.append(f"**Subject:**   Executive Briefing — {scope_label}")
+    lines.append(f"**Classification:**  CONFIDENTIAL")
+    lines.append(f"")
+    lines.append(f"---")
+    lines.append(f"")
+    lines.append(f"**1. Executive Summary**")
+    lines.append(
+        f"Of the {total} directive{'s' if total > 1 else ''} within scope, "
+        f"{len(completed)} are marked *Completed*, {len(on_track)} are *On Track*, "
+        f"{len(at_risk)} are flagged *At Risk*, and {len(delayed)} remain *Delayed*. "
+        f"The weighted average completion rate stands at **{avg_completion}%**."
+    )
+    lines.append("")
+    lines.append(f"**2. Highest-Performing Directive**")
+    lines.append(
+        f"*{top_performer['id']} — {top_performer['title']}* "
+        f"({top_performer['ministry']}) leads with {top_performer['completion']}% "
+        f"completion. {top_performer['narrative']}"
+    )
+    lines.append("")
+    lines.append(f"**3. Areas Requiring Presidential Attention**")
+    if critical:
+        for d in critical:
+            lines.append(
+                f"• **{d['id']} — {d['title']}** ({d['ministry']}) — "
+                f"{d['completion']}% complete, status *{d['status']}*. "
+                f"Lead: {d['officer']}. Last reported {d['last_update']}."
+            )
+    else:
+        lines.append(f"No directives are currently classified as *Delayed*. "
+                     f"Continue routine monitoring cadence.")
+    lines.append("")
+    lines.append(f"**4. Recommendation**")
+    if len(delayed) >= 3:
+        lines.append(
+            "Convene an extraordinary session with responsible Permanent "
+            "Secretaries within 14 days. Direct the Office of the Prime "
+            "Minister to publish a corrective-action plan for each *Delayed* "
+            "directive, with quarterly milestones and named accountable officers."
+        )
+    elif len(at_risk) >= 3:
+        lines.append(
+            "Instruct the responsible ministries to submit revised delivery "
+            "timelines within 30 days. Reallocate budget headroom from "
+            "over-performing directives where warranted, subject to MoFPED review."
+        )
+    else:
+        lines.append(
+            "Maintain the current oversight cadence. Recognise high-performing "
+            "ministries at the next Cabinet meeting to reinforce delivery culture."
+        )
+    lines.append("")
+    lines.append(f"*Lowest-performing directive:* {laggard['id']} — "
+                 f"{laggard['title']} ({laggard['completion']}%).")
+    lines.append("")
+    lines.append(f"*— End of memorandum. Generated by APEX NEXUS on {today}.*")
+
+    return {
+        "memo": "\n".join(lines),
+        "scope": scope_label,
+        "stats": {
+            "total": total,
+            "completed": len(completed),
+            "on_track": len(on_track),
+            "at_risk": len(at_risk),
+            "delayed": len(delayed),
+            "avg_completion": avg_completion,
+        },
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 app.include_router(api_router)
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
